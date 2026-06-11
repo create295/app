@@ -6,13 +6,12 @@
 <meta name="theme-color" content="#F5F2F7" />
 <title>Creatively — For Busy Founders</title>
 <meta name="description" content="Mumbai's Social Media Agency For Founders Who Don't Have The Time." />
-<link rel="icon" type="image/svg+xml" href="/logo.svg" />
+<link rel="icon" type="image/png" href="/logo.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;1,500;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <script>window.addEventListener("error",function(e){if(e.error instanceof DOMException&&e.error.name==="DataCloneError"&&e.message&&e.message.includes("PerformanceServerTiming")){e.stopImmediatePropagation();e.preventDefault()}},true);</script>
 <script src="https://assets.emergent.sh/scripts/emergent-main.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r150/three.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
 <style>
@@ -38,6 +37,7 @@ button{font-family:inherit;border:none;background:none;cursor:pointer}
 
 /* === Global canvas for bubbles + particles === */
 #bg-canvas{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none}
+#bubble-canvas{position:fixed;inset:0;width:100vw;height:100vh;z-index:1;pointer-events:none;filter:saturate(1.06)}
 
 /* === Preloader === */
 #preloader{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;transition:opacity .8s ease}
@@ -241,19 +241,20 @@ section{position:relative;z-index:2;padding:120px 24px;max-width:1240px;margin:0
 
 <!-- ============ PRELOADER ============ -->
 <div id="preloader" data-testid="preloader">
-  <img class="pl-logo" src="/logo.svg" alt="Creatively" />
+  <img class="pl-logo" src="/logo.png" alt="Creatively" />
   <div class="pl-text">Creatively</div>
   <div class="pl-bar"><i></i></div>
 </div>
 
 <!-- ============ 3D BACKGROUND CANVAS ============ -->
 <canvas id="bg-canvas"></canvas>
+<canvas id="bubble-canvas"></canvas>
 <div id="confetti"></div>
 
 <!-- ============ NAVBAR ============ -->
 <nav class="nav" data-testid="navbar">
   <a class="brand" href="#top" data-testid="nav-brand">
-    <img src="/logo.svg" alt="Creatively logo" />
+    <img src="/logo.png" alt="Creatively logo" />
     <span>Creatively</span>
   </a>
   <ul>
@@ -273,7 +274,7 @@ section{position:relative;z-index:2;padding:120px 24px;max-width:1240px;margin:0
     <div class="floating-label rise"><span class="dot"></span> Social Media, Handled.</div>
     <div class="hero-logo-wrap" id="hero-logo">
       <div class="halo"></div>
-      <img src="/logo.svg" alt="Creatively" />
+      <img src="/logo.png" alt="Creatively" />
     </div>
     <h1 class="rise" data-testid="hero-headline">
       For Busy Founders
@@ -486,7 +487,7 @@ section{position:relative;z-index:2;padding:120px 24px;max-width:1240px;margin:0
   <h2 class="section-title rise">Made With Care In <em>Mumbai.</em></h2>
   <div class="founder">
     <div class="founder-img rise tilt" id="founder-img">
-      <img src="/founder.svg" alt="Vrutti Solanki, Founder of Creatively" />
+      <img src="/founder.jpg" alt="Vrutti Solanki, Founder of Creatively" />
     </div>
     <div class="founder-info">
       <h3 class="rise">Vrutti Solanki</h3>
@@ -621,221 +622,305 @@ section{position:relative;z-index:2;padding:120px 24px;max-width:1240px;margin:0
     if(e.touches[0]){mouse.px=e.touches[0].clientX;mouse.py=e.touches[0].clientY;mouse.nx=(mouse.px/innerWidth)*2-1;mouse.ny=-(mouse.py/innerHeight)*2+1;}
   },{passive:true});
 
-  /* ===== Three.js scene: bubbles + particles + floating shapes ===== */
+  /* ===== Canvas 2D scene: 5 large hero bubbles + page-wide micro-dots ===== */
   const canvas=document.getElementById('bg-canvas');
-  let renderer,scene,camera;
-  const bubbles=[]; const shapes=[]; let particleSystem=null; let particlePositions=null; let particleColors=null;
-  const PALETTE=[0xC0B0E0,0xF0C0C0,0xD0A0D0,0xC0C0E0,0xE0D0D0];
-  const BUBBLE_COUNT = isMobile? 22 : 55;
-  const PARTICLE_COUNT = isMobile? 220 : 700;
-  const SHAPE_COUNT = isMobile? 4 : 8;
-
-  function initThree(){
-    renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
-    renderer.setSize(innerWidth,innerHeight,false);
-    scene=new THREE.Scene();
-    camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.1,1000);
-    camera.position.z=50;
-    const amb=new THREE.AmbientLight(0xffffff,0.85);scene.add(amb);
-    const dir=new THREE.DirectionalLight(0xffffff,0.6);dir.position.set(20,30,40);scene.add(dir);
-    spawnBubbles();
-    spawnParticles();
-    spawnShapes();
-    animate();
+  const ctx=canvas.getContext('2d');
+  const bcanvas=document.getElementById('bubble-canvas');
+  const bctx=bcanvas.getContext('2d');
+  let DPR=Math.min(window.devicePixelRatio||1,2);
+  let cssW=innerWidth, cssH=innerHeight;
+  function resizeCanvas(){
+    cssW=innerWidth; cssH=innerHeight;
+    [canvas,bcanvas].forEach(cv=>{
+      cv.width=cssW*DPR; cv.height=cssH*DPR;
+      cv.style.width=cssW+'px'; cv.style.height=cssH+'px';
+    });
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    bctx.setTransform(DPR,0,0,DPR,0,0);
   }
+  resizeCanvas();
+  window.addEventListener('resize',resizeCanvas);
 
+  /* Brand palette as RGB triplets */
+  const PAL=[
+    {r:192,g:176,b:224}, // lavender #C0B0E0
+    {r:240,g:192,b:192}, // blush   #F0C0C0
+    {r:208,g:160,b:208}, // mauve   #D0A0D0
+  ];
   function rand(a,b){return a+Math.random()*(b-a)}
   function pick(arr){return arr[Math.floor(Math.random()*arr.length)]}
 
-  function spawnBubbles(){
-    const geo = new THREE.SphereGeometry(1,32,32);
-    for(let i=0;i<BUBBLE_COUNT;i++){
-      const color=pick(PALETTE);
-      const mat=new THREE.MeshPhysicalMaterial({
-        color:color,
-        roughness:0.05,
-        metalness:0.1,
-        transmission:0.85,
-        thickness:0.6,
-        transparent:true,
-        opacity:0.32,
-        clearcoat:1,
-        clearcoatRoughness:0.05,
-        ior:1.4,
-        side:THREE.DoubleSide
+  /* Track scroll so bubbles fade as user leaves hero */
+  let scrollY=window.scrollY||0;
+  window.addEventListener('scroll',()=>{ scrollY=window.scrollY||0; },{passive:true});
+
+  /* ---- Large hero bubbles: 4-6 glassy bubbles behind the headline ---- */
+  const HERO_BUBBLES = isMobile ? 4 : 5;
+  const bubbles=[];
+  function makeHeroBubbles(){
+    bubbles.length=0;
+    // Loose cluster behind the headline — overlapping naturally
+    const cx = cssW*0.5, cy = cssH*0.56;
+    const base = Math.min(cssW,cssH);
+    const slots = [
+      {ox: 0.00, oy: 0.04, sz: 0.30, hue:'a', eX:1.02, eY:0.98, rot: 0.04},
+      {ox: 0.28, oy:-0.18, sz: 0.22, hue:'b', eX:1.04, eY:0.98, rot:-0.06},
+      {ox:-0.28, oy:-0.14, sz: 0.20, hue:'c', eX:1.00, eY:1.02, rot: 0.08},
+      {ox: 0.22, oy: 0.22, sz: 0.18, hue:'b', eX:1.02, eY:1.00, rot: 0.02},
+      {ox:-0.24, oy: 0.20, sz: 0.18, hue:'a', eX:0.98, eY:1.04, rot:-0.04},
+      {ox: 0.00, oy:-0.26, sz: 0.16, hue:'c', eX:1.02, eY:0.98, rot: 0.0 },
+    ];
+    for(let i=0;i<HERO_BUBBLES;i++){
+      const s=slots[i%slots.length];
+      const r = base * s.sz * rand(0.95,1.05);
+      bubbles.push({
+        baseX: cx + s.ox*base*0.95,
+        baseY: cy + s.oy*base*0.95,
+        x: cx + s.ox*base*0.95,
+        y: cy + s.oy*base*0.95,
+        r: r,
+        baseR: r,
+        eX: s.eX, eY: s.eY,
+        rot: s.rot,
+        hue: s.hue,
+        phase: Math.random()*Math.PI*2,
+        breathe: rand(0.012,0.022),
+        parX: rand(10,22),
+        parY: rand(8,18),
+        floatX: rand(0.20,0.45),
+        floatY: rand(0.18,0.38),
       });
-      const m=new THREE.Mesh(geo,mat);
-      const size=rand(1.4,5.5);
-      m.scale.setScalar(size);
-      m.position.set(rand(-55,55),rand(-40,80),rand(-25,18));
-      m.userData={
-        vx:rand(-0.01,0.01),
-        vy:rand(0.02,0.08),
-        baseDriftX:rand(-0.012,0.012),
-        size:size,
-        phase:Math.random()*Math.PI*2,
-        speed:rand(0.4,0.9)
-      };
-      // wireframe ring for "bubble border" look
-      const ringGeo=new THREE.SphereGeometry(1.01,32,32);
-      const ringMat=new THREE.MeshBasicMaterial({color:color,wireframe:false,transparent:true,opacity:0.16});
-      const ring=new THREE.Mesh(ringGeo,ringMat);
-      m.add(ring);
-      scene.add(m);
-      bubbles.push(m);
     }
   }
+  makeHeroBubbles();
+  window.addEventListener('resize',()=>{ setTimeout(makeHeroBubbles,50); });
 
-  function spawnParticles(){
-    const geo=new THREE.BufferGeometry();
-    const positions=new Float32Array(PARTICLE_COUNT*3);
-    const colors=new Float32Array(PARTICLE_COUNT*3);
-    const sizes=new Float32Array(PARTICLE_COUNT);
-    for(let i=0;i<PARTICLE_COUNT;i++){
-      positions[i*3]=rand(-70,70);
-      positions[i*3+1]=rand(-50,80);
-      positions[i*3+2]=rand(-30,5);
-      const c=new THREE.Color(pick(PALETTE));
-      colors[i*3]=c.r;colors[i*3+1]=c.g;colors[i*3+2]=c.b;
-      sizes[i]=rand(0.06,0.22);
+  function bubbleGradient(b, heroAlpha){
+    // Use bctx (bubble canvas) — radial gradient relative to bubble center
+    const g = bctx.createRadialGradient(
+      b.x - b.r*0.30, b.y - b.r*0.38, b.r*0.04,
+      b.x + b.r*0.08, b.y + b.r*0.12, b.r*1.02
+    );
+    const a = heroAlpha * 0.78; // soften so headline stays readable
+    if(b.hue==='a'){
+      g.addColorStop(0.00, `rgba(255,255,255,${0.78*a})`);
+      g.addColorStop(0.14, `rgba(248,234,250,${0.62*a})`);
+      g.addColorStop(0.34, `rgba(226,206,242,${0.50*a})`);
+      g.addColorStop(0.58, `rgba(202,180,230,${0.42*a})`);
+      g.addColorStop(0.82, `rgba(222,190,222,${0.32*a})`);
+      g.addColorStop(0.96, `rgba(198,164,212,${0.14*a})`);
+      g.addColorStop(1.00, `rgba(190,160,210,0)`);
+    } else if(b.hue==='b'){
+      g.addColorStop(0.00, `rgba(255,255,255,${0.80*a})`);
+      g.addColorStop(0.16, `rgba(255,228,232,${0.64*a})`);
+      g.addColorStop(0.38, `rgba(246,202,210,${0.50*a})`);
+      g.addColorStop(0.62, `rgba(230,178,200,${0.42*a})`);
+      g.addColorStop(0.84, `rgba(220,168,202,${0.30*a})`);
+      g.addColorStop(0.96, `rgba(200,150,200,${0.12*a})`);
+      g.addColorStop(1.00, `rgba(196,148,198,0)`);
+    } else {
+      g.addColorStop(0.00, `rgba(255,253,255,${0.78*a})`);
+      g.addColorStop(0.16, `rgba(238,220,246,${0.62*a})`);
+      g.addColorStop(0.40, `rgba(212,188,234,${0.48*a})`);
+      g.addColorStop(0.64, `rgba(196,176,224,${0.40*a})`);
+      g.addColorStop(0.86, `rgba(206,184,224,${0.30*a})`);
+      g.addColorStop(0.96, `rgba(184,164,214,${0.14*a})`);
+      g.addColorStop(1.00, `rgba(180,160,212,0)`);
     }
-    geo.setAttribute('position',new THREE.BufferAttribute(positions,3));
-    geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
-    geo.setAttribute('aSize',new THREE.BufferAttribute(sizes,1));
-    const mat=new THREE.PointsMaterial({size:0.18,vertexColors:true,transparent:true,opacity:0.85,sizeAttenuation:true,depthWrite:false,blending:THREE.AdditiveBlending});
-    particleSystem=new THREE.Points(geo,mat);
-    particlePositions=positions;
-    particleColors=colors;
-    scene.add(particleSystem);
+    return g;
   }
 
-  function spawnShapes(){
-    const shapeGeos=[new THREE.IcosahedronGeometry(1,0),new THREE.TorusGeometry(1.2,0.35,16,40),new THREE.SphereGeometry(1,24,24)];
-    for(let i=0;i<SHAPE_COUNT;i++){
-      const g=pick(shapeGeos);
-      const c=pick(PALETTE);
-      const mat=new THREE.MeshPhysicalMaterial({color:c,transparent:true,opacity:0.35,roughness:0.2,metalness:0.15,transmission:0.55,thickness:0.4,clearcoat:1});
-      const m=new THREE.Mesh(g,mat);
-      const s=rand(1.2,2.8);
-      m.scale.setScalar(s);
-      m.position.set(rand(-50,50),rand(-30,60),rand(-20,-5));
-      m.userData={spinX:rand(-0.004,0.004),spinY:rand(-0.004,0.004),baseY:m.position.y,float:Math.random()*Math.PI*2,size:s};
-      scene.add(m);
-      shapes.push(m);
-    }
+  function drawBubble(b, heroAlpha){
+    // Soft soap-bubble look — high transparency, thin border, single highlight.
+    bctx.save();
+    bctx.translate(b.x, b.y);
+    bctx.rotate(b.rot || 0);
+    bctx.scale(b.eX || 1, b.eY || 1);
+    bctx.translate(-b.x, -b.y);
+
+    const a = heroAlpha;
+
+    // Pick a tint based on hue
+    let tint;
+    if(b.hue==='a')      tint = '192,176,224'; // lavender
+    else if(b.hue==='b') tint = '240,192,200'; // blush
+    else                 tint = '208,160,208'; // mauve
+
+    // 1) Very translucent body — radial gradient with subtle inner color
+    const body = bctx.createRadialGradient(
+      b.x - b.r*0.25, b.y - b.r*0.30, b.r*0.10,
+      b.x, b.y, b.r
+    );
+    body.addColorStop(0,    `rgba(255,255,255,${0.18*a})`);
+    body.addColorStop(0.55, `rgba(${tint},${0.10*a})`);
+    body.addColorStop(0.92, `rgba(${tint},${0.08*a})`);
+    body.addColorStop(1,    `rgba(${tint},0)`);
+    bctx.fillStyle = body;
+    bctx.beginPath(); bctx.arc(b.x, b.y, b.r, 0, Math.PI*2); bctx.fill();
+
+    // 2) Thin outer border ring (the defining soap-bubble look)
+    bctx.lineWidth = 1.5;
+    bctx.strokeStyle = `rgba(${tint},${0.55*a})`;
+    bctx.beginPath(); bctx.arc(b.x, b.y, b.r-1, 0, Math.PI*2); bctx.stroke();
+    // Inner faint ring for depth
+    bctx.lineWidth = 1;
+    bctx.strokeStyle = `rgba(255,255,255,${0.30*a})`;
+    bctx.beginPath(); bctx.arc(b.x, b.y, b.r*0.94, 0, Math.PI*2); bctx.stroke();
+
+    // 3) Specular highlight (single soft white crescent, top-left)
+    const hx = b.x - b.r*0.40, hy = b.y - b.r*0.48;
+    const hg = bctx.createRadialGradient(hx, hy, b.r*0.02, hx, hy, b.r*0.55);
+    hg.addColorStop(0,    `rgba(255,255,255,${0.65*a})`);
+    hg.addColorStop(0.4,  `rgba(255,255,255,${0.20*a})`);
+    hg.addColorStop(1,    'rgba(255,255,255,0)');
+    bctx.fillStyle = hg;
+    bctx.beginPath(); bctx.arc(hx, hy, b.r*0.55, 0, Math.PI*2); bctx.fill();
+
+    // 4) Tiny sparkle dot bottom-right
+    bctx.fillStyle = `rgba(255,255,255,${0.55*a})`;
+    bctx.beginPath(); bctx.arc(b.x + b.r*0.35, b.y + b.r*0.30, b.r*0.025, 0, Math.PI*2); bctx.fill();
+
+    bctx.restore();
   }
 
-  /* === Click burst === */
-  const raycaster=new THREE.Raycaster();
-  const ndcClick=new THREE.Vector2();
-  window.addEventListener('click',(e)=>{
+  /* ---- Page-wide pastel orb particles (slow drift, color-shift, mouse gravity) ---- */
+  const baseDotCount = isMobile ? 70 : 180;
+  const DOT_COUNT = baseDotCount;
+  const dots=[];
+  function getPageH(){
+    return Math.max(
+      document.body.scrollHeight,
+      document.documentElement.scrollHeight,
+      document.documentElement.offsetHeight,
+      cssH*5
+    );
+  }
+  function makeDots(){
+    const pageH = getPageH();
+    if(dots.length===0){
+      for(let i=0;i<DOT_COUNT;i++){
+        dots.push({
+          x: Math.random()*cssW,
+          y: Math.random()*pageH,
+          r: rand(1.2, 3.6),
+          vy: -rand(0.05,0.16),
+          vx: rand(-0.06,0.06),
+          alpha: rand(0.22,0.55),
+          phase: Math.random()*Math.PI*2,
+        });
+      }
+    } else {
+      dots.forEach(d=>{ d.y = Math.random()*pageH; d.x = Math.random()*cssW; });
+    }
+  }
+  setTimeout(makeDots, 200);
+  window.addEventListener('resize',()=>{ setTimeout(makeDots,120); });
+  window.addEventListener('load',()=>setTimeout(makeDots,400));
+  setTimeout(makeDots, 1800);
+
+  /* ---- Click pop on hero bubbles ---- */
+  window.addEventListener('click',e=>{
     if(e.target.closest('a,button,input,select,textarea,form,.card,.tile,.step,.pkg,.case,.tile-ig')) return;
-    ndcClick.x=(e.clientX/innerWidth)*2-1;
-    ndcClick.y=-(e.clientY/innerHeight)*2+1;
-    // Find bubbles whose projected screen pos is near click
-    const px=e.clientX, py=e.clientY;
+    // Only when interacting near hero
+    const heroBottom = (document.querySelector('.hero')?.offsetTop||0) + (document.querySelector('.hero')?.offsetHeight||cssH);
+    if((window.scrollY + e.clientY) > heroBottom) return;
     bubbles.forEach(b=>{
-      const v=b.position.clone().project(camera);
-      const sx=(v.x*0.5+0.5)*innerWidth;
-      const sy=(-v.y*0.5+0.5)*innerHeight;
-      const d=Math.hypot(sx-px,sy-py);
-      if(d<140){
-        // pop
-        const startScale=b.scale.x;
-        gsap.to(b.scale,{x:startScale*1.4,y:startScale*1.4,z:startScale*1.4,duration:0.18,ease:'power2.out',onComplete:()=>{
-          gsap.to(b.scale,{x:0.001,y:0.001,z:0.001,duration:0.25,ease:'power2.in',onComplete:()=>{
-            // respawn elsewhere
-            b.position.set(rand(-55,55),rand(-50,-30),rand(-20,15));
-            const ns=rand(1.4,5.5);
-            b.userData.size=ns;
-            gsap.to(b.scale,{x:ns,y:ns,z:ns,duration:0.6,ease:'power2.out'});
-          }});
-        }});
+      const d=Math.hypot(e.clientX-b.x, e.clientY-b.y);
+      if(d < b.r*0.9){
+        const origR=b.baseR;
+        gsap.to(b,{r:origR*1.25, duration:0.18, ease:'power2.out',
+          onComplete:()=> gsap.to(b,{r:0, duration:0.25, ease:'power2.in',
+            onComplete:()=>{
+              // Respawn at a fresh slot
+              b.baseX=rand(cssW*0.12, cssW*0.88);
+              b.baseY=rand(cssH*0.18, cssH*0.82);
+              b.baseR=rand(Math.min(cssW,cssH)*0.18, Math.min(cssW,cssH)*0.36);
+              b.color=pick(PAL);
+              gsap.to(b,{r:b.baseR, duration:0.6, ease:'power2.out'});
+            }
+          })
+        });
       }
     });
   });
 
-  /* === Animation loop === */
+  /* ---- Animation loop ---- */
   let t=0;
   function animate(){
     requestAnimationFrame(animate);
     t+=0.008;
+    ctx.clearRect(0,0,cssW,cssH);
+    bctx.clearRect(0,0,cssW,cssH);
+    const liveScrollY = window.pageYOffset || document.documentElement.scrollTop || 0;
+    const heroEl = document.querySelector('.hero');
+    const heroH = heroEl ? heroEl.offsetHeight : cssH;
+    let heroAlpha = 1;
+    // Fully visible while top half of hero is in view; fade out smoothly by the time hero is fully scrolled past.
+    if(liveScrollY > heroH*0.35){
+      heroAlpha = Math.max(0, 1 - (liveScrollY - heroH*0.35) / (heroH*0.55));
+    }
+    scrollY = liveScrollY;
 
-    // Bubbles: rise + drift + mouse repulsion
-    const mx=(mouse.px/innerWidth)*110-55;
-    const my=-(mouse.py/innerHeight)*90+45;
-    bubbles.forEach(b=>{
-      const u=b.userData;
-      b.position.y += u.vy * u.speed;
-      b.position.x += u.baseDriftX + Math.sin(t*u.speed + u.phase)*0.01;
-      // Repulsion: push away from mouse
-      const dx=b.position.x-mx, dy=b.position.y-my;
+    // -- Draw micro-dots: gentle mouse gravity pull + slow color cycle through brand palette --
+    const mDocX = mouse.px;
+    const mDocY = mouse.py + scrollY;
+    for(let i=0;i<dots.length;i++){
+      const d=dots[i];
+      // gentle drift
+      d.x += d.vx + Math.sin(t*0.6 + d.phase)*0.06;
+      d.y += d.vy;
+      // gravity pull toward cursor (gentle, larger radius)
+      const dx=mDocX - d.x, dy=mDocY - d.y;
       const dist=Math.hypot(dx,dy);
-      if(dist<14){
-        const f=(14-dist)/14;
-        b.position.x += (dx/dist)*f*0.6;
-        b.position.y += (dy/dist)*f*0.6;
+      if(dist<180 && dist>1){
+        const f=(180-dist)/180 * 0.45;
+        d.x += (dx/dist)*f;
+        d.y += (dy/dist)*f;
       }
-      // Recycle when off top
-      if(b.position.y>70){
-        b.position.y=rand(-55,-35);
-        b.position.x=rand(-55,55);
-      }
-      // Gentle rotation
-      b.rotation.y += 0.003;
-      b.rotation.x += 0.001;
-    });
-
-    // Particles: color shift + mouse gravity
-    if(particleSystem){
-      particleSystem.rotation.z = Math.sin(t*0.2)*0.05;
-      const pos=particleSystem.geometry.attributes.position.array;
-      const col=particleSystem.geometry.attributes.color.array;
-      for(let i=0;i<PARTICLE_COUNT;i++){
-        // mouse gravity (strong)
-        const dx=mx-pos[i*3], dy=my-pos[i*3+1];
-        const d=Math.hypot(dx,dy);
-        if(d<26 && d>0.1){
-          const f=(26-d)/26 * 0.04;
-          pos[i*3] += (dx/d)*f;
-          pos[i*3+1] += (dy/d)*f;
-        }
-        // pulse color slowly across palette
-        const phase=(t*0.4 + i*0.013) % (Math.PI*2);
-        const r=0.75 + 0.18*Math.sin(phase);
-        const g=0.72 + 0.18*Math.sin(phase+2);
-        const bcol=0.85 + 0.13*Math.sin(phase+4);
-        col[i*3]=r; col[i*3+1]=g; col[i*3+2]=bcol;
-      }
-      particleSystem.geometry.attributes.position.needsUpdate=true;
-      particleSystem.geometry.attributes.color.needsUpdate=true;
+      // wrap
+      if(d.x<-10) d.x=cssW+10;
+      if(d.x>cssW+10) d.x=-10;
+      const pageH = Math.max(document.body.scrollHeight, cssH*2);
+      if(d.y < -10) d.y = pageH + 10;
+      if(d.y > pageH + 10) d.y = -10;
+      const screenY = d.y - scrollY;
+      if(screenY < -8 || screenY > cssH+8) continue;
+      // Cycle color across full brand palette over time (each dot offset by phase)
+      const cyc = (t*0.35 + d.phase) % (Math.PI*2);
+      const idx = (Math.sin(cyc)+1)*0.5 * (PAL.length-1);
+      const lo = Math.floor(idx), hi = Math.min(PAL.length-1, lo+1);
+      const f2 = idx - lo;
+      const c1 = PAL[lo], c2 = PAL[hi];
+      const r = Math.round(c1.r + (c2.r-c1.r)*f2);
+      const g = Math.round(c1.g + (c2.g-c1.g)*f2);
+      const bl= Math.round(c1.b + (c2.b-c1.b)*f2);
+      // Subtle size pulse
+      const pulseR = d.r * (1 + Math.sin(t*1.4 + d.phase)*0.18);
+      ctx.fillStyle=`rgba(${r},${g},${bl},${d.alpha})`;
+      ctx.beginPath(); ctx.arc(d.x, screenY, pulseR, 0, Math.PI*2); ctx.fill();
     }
 
-    // Floating shapes
-    shapes.forEach(m=>{
-      const u=m.userData;
-      m.rotation.x += u.spinX;
-      m.rotation.y += u.spinY;
-      m.position.y = u.baseY + Math.sin(t*0.6 + u.float)*1.4;
-      // mouse parallax
-      m.position.x += ((mx*0.1)-m.position.x*0.0)*0.0; // skip strong override
-    });
-
-    // Camera parallax
-    camera.position.x += (mouse.nx*4 - camera.position.x)*0.05;
-    camera.position.y += (mouse.ny*3 - camera.position.y)*0.05;
-    camera.lookAt(0,0,0);
-
-    renderer.render(scene,camera);
+    // -- Hero bubbles (only when hero is visible) --
+    if(heroAlpha > 0.01){
+      // Mouse parallax target (-1..1)
+      const mnx = (mouse.px/cssW)*2-1;
+      const mny = (mouse.py/cssH)*2-1;
+      bubbles.forEach((b,i)=>{
+        const breathe = 1 + Math.sin(t*1.2 + b.phase)*b.breathe*8;
+        // Anchor position + slow float
+        const fx = b.baseX + Math.sin(t*b.floatX + b.phase)*b.parX*0.6;
+        const fy = b.baseY + Math.cos(t*b.floatY + b.phase)*b.parY*0.6;
+        // Apply mouse parallax (each bubble different speed)
+        b.x = fx + mnx*b.parX*(0.4 + (i%3)*0.2);
+        b.y = fy + mny*b.parY*(0.4 + (i%3)*0.2);
+        // Smooth radius (so click-pop animations via gsap on b.r work too)
+        const targetR = b.baseR * breathe;
+        if(!gsap.isTweening(b)) b.r = b.r + (targetR-b.r)*0.06;
+        drawBubble(b, heroAlpha);
+      });
+    }
   }
-
-  window.addEventListener('resize',()=>{
-    if(!renderer) return;
-    camera.aspect=innerWidth/innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth,innerHeight,false);
-  });
+  animate();
 
   /* ===== Hero logo cursor tilt ===== */
   const heroLogo=document.getElementById('hero-logo');
@@ -955,7 +1040,6 @@ section{position:relative;z-index:2;padding:120px 24px;max-width:1240px;margin:0
 
   // Boot
   function start(){
-    try{ initThree(); }catch(err){ console.warn('Three init failed',err); }
     setTimeout(hidePreloader, 1400);
   }
   if(document.readyState==='complete'||document.readyState==='interactive'){
